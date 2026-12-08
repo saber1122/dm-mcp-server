@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 export const DmConfigSchema = z.object({
-  jarPath: z.string().describe("达梦 JDBC JAR 文件绝对路径"),
+  jarPath: z.string().optional().describe("达梦 JDBC JAR 文件路径，可省略以自动查找"),
   host: z.string().default("127.0.0.1"),
   port: z.number().default(5236),
   database: z.string().default("DAMENG"),
@@ -58,7 +58,7 @@ export type Config = z.infer<typeof ConfigSchema>;
  * 加载配置文件，自动将 jarPath/javaHome 等相对路径转为绝对路径
  * 相对路径基于配置文件所在目录解析
  */
-export function loadConfig(configPath: string): Config {
+export function loadConfig(configPath: string, overrides?: { dm?: Record<string, unknown>; permission?: Record<string, unknown> }): Config {
   const resolved = path.resolve(configPath);
 
   if (!fs.existsSync(resolved)) {
@@ -76,6 +76,11 @@ export function loadConfig(configPath: string): Config {
     if (raw.dm.javaHome && !path.isAbsolute(raw.dm.javaHome)) {
       raw.dm.javaHome = path.resolve(configDir, raw.dm.javaHome);
     }
+  }
+
+  if (overrides) {
+    raw.dm = { ...(raw.dm ?? {}), ...(overrides.dm ?? {}) };
+    raw.permission = { ...(raw.permission ?? {}), ...(overrides.permission ?? {}) };
   }
 
   const parsed = ConfigSchema.safeParse(raw);

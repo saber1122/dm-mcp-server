@@ -1,10 +1,7 @@
 {
   "_comment": "将此文件复制到项目根目录，重命名为 dm-mcp-config.json，然后修改连接信息",
   "dm": {
-    "jarPath": "/opt/dmdbms/drivers/jdbc/DmJdbcDriver18.jar",
-    "_jarPath_comment": "也支持相对路径，相对于本配置文件所在目录，如: ./drivers/DmJdbcDriver18.jar",
-    "javaHome": "/usr/lib/jvm/java-17-openjdk",
-    "_javaHome_comment": "可选。也可通过 .mcp.json 的 env.JAVA_HOME 设置，优先级: 配置文件 > 环境变量",
+    "_runtime_comment": "jarPath 和 javaHome 可选；仅需自定义时填写。",
     "host": "127.0.0.1",
     "port": 5236,
     "database": "DAMENG",
@@ -31,8 +28,14 @@
   },
   "permission": {
     "mode": "readonly",
-    "allowedSchemas": ["SYSDBA"],
-    "blockedTables": ["SYS_USER", "SYS_PRIVS", "SYS_AUDIT"],
+    "allowedSchemas": [
+      "SYSDBA"
+    ],
+    "blockedTables": [
+      "SYS_USER",
+      "SYS_PRIVS",
+      "SYS_AUDIT"
+    ],
     "maxResultRows": 500,
     "enableExplain": true,
     "requireConfirmForDDL": true

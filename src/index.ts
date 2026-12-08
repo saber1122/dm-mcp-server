@@ -6,6 +6,7 @@ import { loadConfig, ConfigSchema, type Config } from "./config.js";
 import * as fs from "fs";
 import * as path from "path";
 import { DmConnection } from "./db/connection.js";
+import { resolveDriver, resolveJava } from "./runtime.js";
 import { PermissionController } from "./permission.js";
 import { registerQueryTool } from "./tools/query.js";
 import { registerExecuteTool } from "./tools/execute.js";
@@ -190,47 +191,30 @@ async function main() {
   const autoConfig = autoConfigCandidates.find((p) => fs.existsSync(p));
   const configPath = args.config ?? process.env.DM_MCP_CONFIG ?? autoConfig ?? undefined;
 
-  if (args.jar || args.host || args.username || args.password) {
-    // 命令行参数模式：创建最小配置
-    const cliConfig: Record<string, unknown> = {
-      dm: {
-        jarPath: args.jar,
-        host: args.host ?? "127.0.0.1",
-        port: args.port ?? 5236,
-        database: args.database ?? "DAMENG",
-        username: args.username,
-        password: args.password,
-        schema: args.schema,
-      },
-      permission: {
-        mode: args.mode ?? "readonly",
-      },
+  if (args.jar || args.host || args.port !== undefined || args.database || args.username || args.password || args.schema || args.mode) {
+    // 仅覆盖用户明确提供的参数，保留配置文件中的其余字段。
+    const defined = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
+    const overrides = {
+      dm: defined({ jarPath: args.jar, host: args.host, port: args.port, database: args.database, username: args.username, password: args.password, schema: args.schema }),
+      permission: defined({ mode: args.mode }),
     };
-
-    // 如果指定了配置文件，先加载它作为基础，再用命令行参数覆盖
     if (configPath) {
       try {
-        const base = JSON.parse(fs.readFileSync(path.resolve(configPath), "utf-8"));
-        // 深度合并 dm 字段
-        const baseDm = base.dm ?? {};
-        const basePerm = base.permission ?? {};
-        (cliConfig.dm as Record<string, unknown>) = { ...baseDm, ...(cliConfig.dm as Record<string, unknown>) };
-        (cliConfig.permission as Record<string, unknown>) = { ...basePerm, ...(cliConfig.permission as Record<string, unknown>) };
-        if (base.server) cliConfig.server = base.server;
-      } catch {
-        // 配置文件不存在，纯用命令行参数
+        config = loadConfig(configPath, overrides);
+      } catch (err) {
+        process.stderr.write(`配置加载失败: ${(err as Error).message}\n`);
+        process.exit(1);
       }
+    } else {
+      const parsed = ConfigSchema.safeParse(overrides);
+      if (!parsed.success) {
+        const errors = parsed.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`).join("\n");
+        process.stderr.write(`参数校验失败:\n${errors}\n`);
+        process.exit(1);
+      }
+      config = parsed.data;
     }
 
-    const parsed = ConfigSchema.safeParse(cliConfig);
-    if (!parsed.success) {
-      const errors = parsed.error.issues
-        .map((i) => `  - ${i.path.join(".")}: ${i.message}`)
-        .join("\n");
-      process.stderr.write(`参数校验失败:\n${errors}\n`);
-      process.exit(1);
-    }
-    config = parsed.data;
   } else if (configPath) {
     // 配置文件模式
     try {
@@ -253,18 +237,16 @@ async function main() {
 
   log(config, "info", `DM MCP Server v${serverVersion} 启动中...`);
   log(config, "info", `配置文件: ${configPath}`);
-  log(config, "info", `JAR 路径: ${config.dm.jarPath}`);
   log(config, "info", `数据库: ${config.dm.host}:${config.dm.port}`);
   log(config, "info", `权限模式: ${config.permission.mode}`);
 
   // ─── 2. 加载 JDBC JAR ──────────────────────
   try {
-    const resolvedJavaHome = config.dm.javaHome ?? process.env.JAVA_HOME ?? undefined;
-    if (resolvedJavaHome) {
-      log(config, "info", `JAVA_HOME: ${resolvedJavaHome}`);
-    }
-    log(config, "info", "正在加载达梦 JDBC JAR...");
-    await DmConnection.loadJar(config.dm.jarPath, resolvedJavaHome);
+    const driver = resolveDriver(config.dm.jarPath);
+    const java = resolveJava(config.dm.javaHome);
+    log(config, "info", `驱动来源: ${driver.source} (${driver.path})`);
+    log(config, "info", `Java 来源: ${java.source} (${java.home})`);
+    await DmConnection.loadJar(driver.path, java.libPath);
     log(config, "info", "JDBC JAR 加载成功");
   } catch (err) {
     log(config, "error", `JAR 加载失败: ${(err as Error).message}`);
