@@ -176,12 +176,6 @@ Cursor、Windsurf 的项目注册文件分别为 `.cursor/mcp.json`、`.windsurf
 
 因此现有 `.claude/` 配置仍然兼容，但如果同时存在多个候选文件，较靠前的文件会被选中。指定 `--config` 可明确使用哪一份。数据库配置中的 `dm.jarPath` 和 `dm.javaHome` 如为相对路径，则以**数据库配置文件所在目录**为基准；迁移配置文件时应重新检查这两个路径。
 
-## ST_XZCF2026 迁移参考
-
-当前项目的 Codex 注册文件为 `.codex/config.toml`，它显式指向 `.codex/config.json`；项目还存在 `.claude/config.json`。两份文件的内容和对应环境不一定相同，迁移前请先核对数据库地址、账号、权限和 JDK/JAR 路径，不要直接覆盖。
-
-选定要共用的配置并在业务项目根目录保存为 `dm-mcp-config.json`，检查移动后的相对路径，再将 Codex `.codex/config.toml` 中的 `--config` 改为该文件的绝对路径；Claude Code 可按上面的 `.mcp.json` 示例注册并指向相同路径。先备份旧配置，分别验证两种客户端连接后再决定是否清理旧文件。本仓库不会自动修改该业务项目。
-
 ---
 
 ## 全命令行模式（无需配置文件）
